@@ -84,5 +84,49 @@ class ScoreboardTest(unittest.TestCase):
             legwork.set_verdict([make_run("a")], "zzz", "ok")
 
 
+class LiveLogTest(unittest.TestCase):
+    def test_turns_stream_events_into_log_lines(self):
+        event = {"type": "assistant", "message": {"content": [
+            {"type": "text", "text": "Reading the\nfile first."},
+            {"type": "tool_use", "name": "Edit", "input": {"file_path": "src/app.py"}},
+            {"type": "tool_result", "is_error": True, "content": "String not found"},
+            {"type": "tool_result", "content": "fine"},
+        ]}}
+        self.assertEqual(legwork.describe_event(event), [
+            "  Reading the file first.", "→ Edit src/app.py", "✗ String not found",
+        ])
+        self.assertEqual(legwork.describe_event({"type": "system"}), [])
+
+    def test_command_streams_json(self):
+        command = legwork.build_command("fcc-claude", None, "task")
+        self.assertIn("stream-json", command)
+        self.assertIn("--verbose", command)
+
+
+class SessionReportTest(unittest.TestCase):
+    def test_sums_each_prompt_and_counts_each_message_once(self):
+        usage = {"input_tokens": 10, "cache_read_input_tokens": 100, "output_tokens": 5}
+        entries = [
+            {"type": "user", "timestamp": "2026-11-28T10:00:00Z", "message": {"content": "first"}},
+            {"type": "assistant", "timestamp": "2026-11-28T10:00:20Z", "message": {"id": "m1", "usage": usage}},
+            {"type": "assistant", "timestamp": "2026-11-28T10:00:30Z", "message": {"id": "m1", "usage": usage}},
+            {"type": "user", "timestamp": "2026-11-28T10:00:40Z", "message": {"content": [{"type": "tool_result"}]}},
+            {"type": "assistant", "timestamp": "2026-11-28T10:01:00Z", "message": {"id": "m2", "usage": usage}},
+            {"type": "user", "timestamp": "2026-11-28T11:00:00Z", "message": {"content": [{"type": "text"}]}},
+        ]
+        now = legwork.parse_time("2026-11-28T11:00:30Z")
+        self.assertEqual(legwork.session_usage(entries, now), {"tokens": 230, "prompts": 2, "seconds": 90})
+        self.assertEqual(legwork.session_usage(entries, None)["seconds"], 60)
+
+    def test_task_notification_splits_the_turn_but_is_not_a_prompt(self):
+        entries = [
+            {"type": "user", "timestamp": "2026-11-28T10:00:00Z", "message": {"content": "go"}},
+            {"type": "assistant", "timestamp": "2026-11-28T10:00:10Z", "message": {}},
+            {"type": "user", "timestamp": "2026-11-28T10:30:00Z", "origin": {"kind": "task-notification"}, "message": {"content": "done"}},
+            {"type": "assistant", "timestamp": "2026-11-28T10:30:05Z", "message": {}},
+        ]
+        self.assertEqual(legwork.session_usage(entries, None), {"tokens": 0, "prompts": 1, "seconds": 15})
+
+
 if __name__ == "__main__":
     unittest.main()

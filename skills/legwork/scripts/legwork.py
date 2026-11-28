@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -17,6 +18,7 @@ JAIL_SETTINGS = SCRIPT_DIR / "jail-settings.json"
 HOME_DIR = Path(os.environ.get("LEGWORK_HOME", Path.home() / ".claude" / "legwork"))
 CONFIG_FILE = HOME_DIR / "config.json"
 RUNS_FILE = HOME_DIR / "runs.jsonl"
+LOGS_DIR = HOME_DIR / "logs"
 DEFAULT_SERVER = "http://127.0.0.1:8082"
 DEFAULT_PROFILE = "default"
 SERVER_BOOT_SECONDS = 40
@@ -24,6 +26,8 @@ DEFAULT_TIMEOUT_SECONDS = 900
 PING_TIMEOUT_SECONDS = 90
 WORKER_TOOLS = "Read,Edit,Write,Glob,Grep"
 VERDICTS = ("ok", "fixed", "redo")
+SESSION_ENV = "CLAUDE_CODE_SESSION_ID"
+PROJECTS_DIR = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude")) / "projects"
 STDERR_NOISE = ("connectors are disabled", "unrecognized_model")
 
 
@@ -86,7 +90,7 @@ def build_command(binary: str, model: str | None, task: str) -> list[str]:
     command = [
         binary, "--restricted", "--strict-mcp-config", "--disable-slash-commands",
         "--tools", WORKER_TOOLS, "--permission-mode", "acceptEdits",
-        "--settings", str(JAIL_SETTINGS), "--output-format", "json",
+        "--settings", str(JAIL_SETTINGS), "--output-format", "stream-json", "--verbose",
     ]
     if model:
         command += ["--model", model]
@@ -101,8 +105,78 @@ def parse_result(stdout: str) -> dict:
     raise ValueError("worker returned no JSON result")
 
 
+def shorten(text: str, limit: int = 160) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def relative(target: str, root: Path | None) -> str:
+    if root is None:
+        return target
+    try:
+        return str(Path(target).resolve().relative_to(root))
+    except (ValueError, OSError):
+        return target
+
+
+def describe_event(event: dict, root: Path | None = None) -> list[str]:
+    content = (event.get("message") or {}).get("content")
+    if not isinstance(content, list):
+        return []
+    lines = []
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") == "text" and block.get("text", "").strip():
+            lines.append(f"  {shorten(block['text'])}")
+        elif block.get("type") == "tool_use":
+            tool_input = block.get("input") or {}
+            target = next((tool_input[key] for key in ("file_path", "pattern", "path") if tool_input.get(key)), "")
+            lines.append(f"→ {block.get('name')} {shorten(relative(target, root), 120)}".rstrip())
+        elif block.get("type") == "tool_result" and block.get("is_error"):
+            lines.append(f"✗ {shorten(block.get('content'))}")
+    return lines
+
+
+def stream_worker(command: list[str], workdir: Path, log, timeout: int) -> tuple[str, str, int]:
+    started = time.monotonic()
+    stderr_file = log.name + ".stderr"
+    with open(stderr_file, "w+", encoding="utf-8", errors="replace") as stderr:
+        process = subprocess.Popen(
+            command, cwd=workdir, stdout=subprocess.PIPE, stderr=stderr, stdin=subprocess.DEVNULL,
+            text=True, encoding="utf-8", errors="replace",
+        )
+        killer = threading.Timer(timeout, process.kill)
+        killer.start()
+        stdout = []
+        for raw in process.stdout:
+            stdout.append(raw)
+            try:
+                event = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+            elapsed = duration(time.monotonic() - started)
+            for line in describe_event(event, workdir):
+                text = f"[{elapsed}] {line}"
+                print(text, flush=True)
+                log.write(text + "\n")
+                log.flush()
+        process.wait()
+        timed_out = not killer.is_alive()
+        killer.cancel()
+        stderr.seek(0)
+        errors = stderr.read()
+    Path(stderr_file).unlink(missing_ok=True)
+    if timed_out:
+        raise subprocess.TimeoutExpired(command, timeout)
+    return "".join(stdout), errors, process.returncode
+
+
 def worker_tokens(result: dict) -> int:
-    usage = result.get("usage") or {}
+    return usage_tokens(result.get("usage") or {})
+
+
+def usage_tokens(usage: dict) -> int:
     return sum(usage.get(key) or 0 for key in (
         "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens",
     ))
@@ -155,25 +229,42 @@ def command_run(args: argparse.Namespace) -> int:
     if not task:
         sys.exit("legwork: empty task. Pass the full, self-contained request as the last argument.")
     ensure_server(config["server"])
+    run_id = uuid.uuid4().hex[:8]
+    LOGS_DIR.mkdir(parents=True, exist_ok=True)
+    log_path = LOGS_DIR / f"{run_id}.log"
+    print(f"legwork: run {run_id} started · log: {log_path}", flush=True)
     started = time.monotonic()
-    try:
-        process = subprocess.run(
-            build_command(binary, model, task), cwd=workdir, capture_output=True,
-            text=True, encoding="utf-8", errors="replace", timeout=args.timeout,
-        )
-    except subprocess.TimeoutExpired:
-        sys.exit(f"legwork: worker passed the {args.timeout}s timeout and was stopped. Check the folder for partial edits.")
-    seconds = round(time.monotonic() - started)
-    try:
-        result = parse_result(process.stdout)
-    except (ValueError, json.JSONDecodeError):
-        noise_free = [line for line in process.stderr.splitlines() if not any(n in line for n in STDERR_NOISE)]
-        print("\n".join(noise_free[-20:]) or process.stdout[-2000:], file=sys.stderr)
-        sys.exit(f"legwork: worker exited with code {process.returncode} and no result. Run: legwork.py doctor")
-    run = {
-        "id": uuid.uuid4().hex[:8],
+    with log_path.open("w", encoding="utf-8") as log:
+        log.write(f"legwork {run_id} · {workdir} · {model or 'fcc default'}\ntask: {task}\n\n")
+        log.flush()
+        try:
+            stdout, errors, code = stream_worker(build_command(binary, model, task), workdir, log, args.timeout)
+        except subprocess.TimeoutExpired:
+            log.write("timed out\n")
+            sys.exit(f"legwork: worker passed the {args.timeout}s timeout and was stopped. Check the folder for partial edits.")
+        seconds = round(time.monotonic() - started)
+        try:
+            result = parse_result(stdout)
+        except (ValueError, json.JSONDecodeError):
+            log.write("failed with no result\n")
+            noise_free = [line for line in errors.splitlines() if not any(n in line for n in STDERR_NOISE)]
+            print("\n".join(noise_free[-20:]) or stdout[-2000:], file=sys.stderr)
+            sys.exit(f"legwork: worker exited with code {code} and no result. Run: legwork.py doctor")
+        run = make_run_record(run_id, args.profile, result, model, workdir, seconds)
+        log.write(f"\n{result.get('result', '').strip()}\n\n{summarize(run)}\n")
+    append_run(run)
+    print()
+    print(result.get("result", "").strip())
+    print()
+    print(summarize(run))
+    return 1 if run["error"] else 0
+
+
+def make_run_record(run_id: str, profile: str, result: dict, model: str | None, workdir: Path, seconds: int) -> dict:
+    return {
+        "id": run_id,
         "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "profile": args.profile,
+        "profile": profile,
         "model": answering_model(result, model or "fcc default"),
         "dir": workdir.name,
         "seconds": seconds,
@@ -181,12 +272,8 @@ def command_run(args: argparse.Namespace) -> int:
         "tokens": worker_tokens(result),
         "error": bool(result.get("is_error")),
         "verdict": None,
+        "session": os.environ.get(SESSION_ENV),
     }
-    append_run(run)
-    print(result.get("result", "").strip())
-    print()
-    print(summarize(run))
-    return 1 if run["error"] else 0
 
 
 def ping(server: str, model: str) -> tuple[bool, str]:
@@ -280,6 +367,88 @@ def command_verdict(args: argparse.Namespace) -> int:
     return 0
 
 
+def parse_time(stamp: str) -> datetime:
+    return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+
+
+def is_prompt(entry: dict) -> bool:
+    if entry.get("type") != "user" or entry.get("isMeta") or entry.get("isSidechain"):
+        return False
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, str):
+        return True
+    return isinstance(content, list) and not any(
+        isinstance(block, dict) and block.get("type") == "tool_result" for block in content
+    )
+
+
+def is_human(entry: dict) -> bool:
+    return (entry.get("origin") or {}).get("kind", "human") == "human"
+
+
+def session_usage(entries: list[dict], now: datetime | None) -> dict:
+    seen, tokens, prompts, seconds = set(), 0, 0, 0.0
+    turn_start = last_stamp = None
+    for entry in entries:
+        message = entry.get("message") or {}
+        if entry.get("type") == "assistant" and message.get("usage"):
+            key = message.get("id") or entry.get("uuid")
+            if key not in seen:
+                seen.add(key)
+                tokens += usage_tokens(message["usage"])
+        if entry.get("type") not in ("user", "assistant") or not entry.get("timestamp"):
+            continue
+        stamp = parse_time(entry["timestamp"])
+        if is_prompt(entry):
+            if turn_start:
+                seconds += (last_stamp - turn_start).total_seconds()
+            turn_start, prompts = stamp, prompts + is_human(entry)
+        last_stamp = stamp
+    if turn_start:
+        seconds += (max(now or last_stamp, last_stamp) - turn_start).total_seconds()
+    return {"tokens": tokens, "prompts": prompts, "seconds": round(seconds)}
+
+
+def find_transcript(session: str) -> Path | None:
+    return next(PROJECTS_DIR.glob(f"*/{session}.jsonl"), None)
+
+
+def read_transcript(path: Path) -> list[dict]:
+    entries = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            entries.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return entries
+
+
+def duration(seconds: float) -> str:
+    minutes, rest = divmod(round(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes:02d}m {rest:02d}s" if hours else f"{minutes}m {rest:02d}s"
+
+
+def command_report(args: argparse.Namespace) -> int:
+    session = args.session or os.environ.get(SESSION_ENV)
+    if not session:
+        sys.exit("legwork: no session id. Run it from inside Claude Code or pass --session <id>.")
+    runs = [run for run in read_runs() if run.get("session") == session]
+    free_tokens = sum(run["tokens"] for run in runs)
+    free_seconds = sum(run["seconds"] for run in runs)
+    transcript = find_transcript(session)
+    live = session == os.environ.get(SESSION_ENV)
+    now = datetime.now(timezone.utc) if live else None
+    claude = session_usage(read_transcript(transcript), now) if transcript else None
+    if claude:
+        print(f"total time: {duration(claude['seconds'])} over {claude['prompts']} prompts (free worker: {duration(free_seconds)})")
+        print(f"Claude tokens: {claude['tokens']:,}")
+    else:
+        print(f"total time: transcript for session {session} not found under {PROJECTS_DIR} (free worker: {duration(free_seconds)})")
+    print(f"free model tokens: {free_tokens:,} in {len(runs)} runs")
+    return 0
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -295,6 +464,10 @@ def main() -> int:
 
     commands.add_parser("doctor", help="check the install and which models answer").set_defaults(handler=command_doctor)
     commands.add_parser("stats", help="show the scoreboard").set_defaults(handler=command_stats)
+
+    report = commands.add_parser("report", help="time and tokens of this Claude Code session, Claude vs free model")
+    report.add_argument("--session")
+    report.set_defaults(handler=command_report)
 
     verdict = commands.add_parser("verdict", help="record how a run held up in review")
     verdict.add_argument("id")

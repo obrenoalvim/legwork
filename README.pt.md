@@ -14,7 +14,7 @@ Skill do Claude Code que manda tarefa braçal de código para um modelo grátis,
 
 [English](README.md) · **Português** · [Español](README.es.md)
 
-[O que faz](#o-que-faz) · [Começo rápido](#começo-rápido) · [Como funciona](#como-funciona) · [A jaula](#a-jaula) · [Perfis](#perfis) · [Perguntas](#perguntas)
+[O que faz](#o-que-faz) · [Quase nada para configurar](#quase-nada-para-configurar) · [Começo rápido](#começo-rápido) · [Como funciona](#como-funciona) · [A jaula](#a-jaula) · [Perfis](#perfis) · [Perguntas](#perguntas)
 
 </div>
 
@@ -41,6 +41,16 @@ worker time: 96.5 min
 review: 29 ok, 8 fixed, 2 redo, 0 unreviewed
 accepted as is: 74% of reviewed runs
 ```
+
+## Quase nada para configurar
+
+Você configura duas coisas, uma vez: o Free Claude Code com uma chave grátis de algum provedor, e o plugin. O legwork cuida do resto:
+
+- **Config.** Opcional. Você só cria o `~/.claude/legwork/config.json` se quiser perfis de modelo.
+- **Dependências.** O script roda na biblioteca padrão do Python, então você pula o `pip install`.
+- **O proxy.** O legwork liga o Free Claude Code quando encontra ele parado.
+- **Quando delegar.** O Claude escolhe a tarefa, roda o worker, revisa o diff e registra o veredito. Você continua conversando com o Claude como antes.
+- **Acompanhamento.** Cada rodada mostra o log ao vivo na sua sessão do Claude Code e guarda uma cópia no disco. Toda resposta que usou o legwork termina com o tempo gasto e os tokens que o Claude e o modelo grátis usaram.
 
 ## Começo rápido
 
@@ -121,6 +131,7 @@ O Claude roda estes por você. Ficam em `skills/legwork/scripts/legwork.py` e s�
 | `doctor` | confere a instalação, sobe o proxy, testa o modelo padrão e cada perfil |
 | `stats` | o placar |
 | `verdict <id\|last> ok\|fixed\|redo` | registra como a rodada se saiu na revisão |
+| `report [--session ID]` | tempo e tokens da sessão atual do Claude Code: tempo total somando cada prompt, tokens do Claude, tokens dos modelos grátis. O Claude mostra isso no fim de toda resposta que usou o legwork |
 
 ---
 

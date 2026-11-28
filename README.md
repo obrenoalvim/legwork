@@ -14,7 +14,7 @@ A Claude Code skill that hands mechanical coding tasks to a free model in a jail
 
 **English** · [Português](README.pt.md) · [Español](README.es.md)
 
-[What it does](#what-it-does) · [Quick start](#quick-start) · [How it works](#how-it-works) · [The jail](#the-jail) · [Profiles](#profiles) · [FAQ](#faq)
+[What it does](#what-it-does) · [Almost nothing to set up](#almost-nothing-to-set-up) · [Quick start](#quick-start) · [How it works](#how-it-works) · [The jail](#the-jail) · [Profiles](#profiles) · [FAQ](#faq)
 
 </div>
 
@@ -41,6 +41,16 @@ worker time: 96.5 min
 review: 29 ok, 8 fixed, 2 redo, 0 unreviewed
 accepted as is: 74% of reviewed runs
 ```
+
+## Almost nothing to set up
+
+You set up two things, once: Free Claude Code with one free provider key, and the plugin. legwork handles the rest:
+
+- **Config.** Optional. You only create `~/.claude/legwork/config.json` to add model profiles.
+- **Dependencies.** The script runs on the Python standard library, so you skip `pip install`.
+- **The proxy.** legwork starts Free Claude Code when it finds it stopped.
+- **When to delegate.** Claude picks the task, runs the worker, reviews the diff and records the verdict. You keep talking to Claude like before.
+- **Tracking.** Each run streams its log into your Claude Code session and saves a copy to disk. Every reply that used legwork ends with the time spent and the tokens Claude and the free model each used.
 
 ## Quick start
 
@@ -121,6 +131,7 @@ Claude runs these for you. They live in `skills/legwork/scripts/legwork.py` and 
 | `doctor` | checks the install, starts the proxy, pings the default model and every profile |
 | `stats` | the scoreboard |
 | `verdict <id\|last> ok\|fixed\|redo` | records how a run held up in review |
+| `report [--session ID]` | time and tokens of the current Claude Code session: total time over every prompt, Claude tokens, free model tokens. Claude prints it at the end of every reply that used legwork |
 
 ---
 

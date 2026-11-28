@@ -14,7 +14,7 @@ Una skill de Claude Code que encarga las tareas mecánicas de programación a un
 
 [English](README.md) · [Português](README.pt.md) · **Español**
 
-[Qué hace](#qué-hace) · [Inicio rápido](#inicio-rápido) · [Cómo funciona](#cómo-funciona) · [La jaula](#la-jaula) · [Perfiles](#perfiles) · [Preguntas frecuentes](#preguntas-frecuentes)
+[Qué hace](#qué-hace) · [Casi nada que configurar](#casi-nada-que-configurar) · [Inicio rápido](#inicio-rápido) · [Cómo funciona](#cómo-funciona) · [La jaula](#la-jaula) · [Perfiles](#perfiles) · [Preguntas frecuentes](#preguntas-frecuentes)
 
 </div>
 
@@ -41,6 +41,16 @@ worker time: 96.5 min
 review: 29 ok, 8 fixed, 2 redo, 0 unreviewed
 accepted as is: 74% of reviewed runs
 ```
+
+## Casi nada que configurar
+
+Configuras dos cosas, una sola vez: Free Claude Code con una clave gratis de algún proveedor, y el plugin. legwork se encarga del resto:
+
+- **Config.** Opcional. Solo creas `~/.claude/legwork/config.json` si quieres perfiles de modelo.
+- **Dependencias.** El script corre con la biblioteca estándar de Python, así que te saltas el `pip install`.
+- **El proxy.** legwork arranca Free Claude Code cuando lo encuentra detenido.
+- **Cuándo delegar.** Claude elige la tarea, lanza el worker, revisa el diff y registra el veredicto. Sigues hablando con Claude como antes.
+- **Seguimiento.** Cada ejecución muestra su log en vivo en tu sesión de Claude Code y guarda una copia en disco. Cada respuesta que usó legwork termina con el tiempo total y los tokens que usaron Claude y el modelo gratis.
 
 ## Inicio rápido
 
@@ -121,6 +131,7 @@ Claude ejecuta estos por ti. Están en `skills/legwork/scripts/legwork.py` y sol
 | `doctor` | verifica la instalación, levanta el proxy, hace ping al modelo predeterminado y a cada perfil |
 | `stats` | el marcador |
 | `verdict <id\|last> ok\|fixed\|redo` | registra cómo se comportó una ejecución en la revisión |
+| `report [--session ID]` | tiempo y tokens de la sesión actual de Claude Code: tiempo total sumando cada prompt, tokens de Claude, tokens de los modelos gratis. Claude lo muestra al final de cada respuesta que usó legwork |
 
 ---
 

@@ -1,7 +1,7 @@
 {
   "name": "legwork",
   "description": "Claude keeps the thinking, a free model does the typing: mechanical coding tasks go to a jailed worker behind Free Claude Code, so they stay off your Claude usage limit.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": {
     "name": "obrenoalvim",
     "url": "https://github.com/obrenoalvim"
