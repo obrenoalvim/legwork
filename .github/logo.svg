@@ -3,13 +3,10 @@
 <defs>
 <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b1e29"/><stop offset="1" stop-color="#0b0c11"/></linearGradient>
 <radialGradient id="gl" cx=".28" cy=".22" r=".8"><stop offset="0" stop-color="#FB7A5C" stop-opacity=".30"/><stop offset="1" stop-color="#FB7A5C" stop-opacity="0"/></radialGradient>
-<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD3C4"/><stop offset="1" stop-color="#FB7A5C"/></linearGradient>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="112" y1="96" x2="400" y2="416"><stop offset="0" stop-color="#FFD3C4"/><stop offset="1" stop-color="#FB7A5C"/></linearGradient>
 </defs>
 <rect width="512" height="512" rx="112" fill="url(#bg)"/>
 <rect width="512" height="512" rx="112" fill="url(#gl)"/>
 <rect x="3" y="3" width="506" height="506" rx="109" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="6"/>
-<g fill="url(#g)">
-<g transform="translate(184 330) rotate(-14)"><ellipse cx="0" cy="-48" rx="50" ry="70"/><ellipse cx="0" cy="66" rx="37" ry="35"/></g>
-<g transform="translate(328 192) rotate(14)"><ellipse cx="0" cy="-48" rx="50" ry="70"/><ellipse cx="0" cy="66" rx="37" ry="35"/></g>
-</g>
+<path d="M190 120H140V392H190M322 120H372V392H322" fill="none" stroke="url(#g)" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/><rect x="220" y="184" width="72" height="144" rx="12" fill="url(#g)"/>
 </svg>
