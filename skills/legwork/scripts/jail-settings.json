@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/.env*)", "Edit(**/.env*)",
+      "Read(**/*.pem)", "Read(**/*.key)", "Read(**/*.pfx)", "Read(**/*.p12)",
+      "Read(**/id_rsa*)", "Read(**/id_ed25519*)",
+      "Read(**/*credential*)", "Read(**/*secret*)", "Read(**/*token*)",
+      "Read(**/.git/**)", "Edit(**/.git/**)",
+      "Read(**/.claude/**)", "Edit(**/.claude/**)",
+      "Read(**/.npmrc)", "Read(**/.pypirc)", "Read(**/.netrc)",
+      "Read(**/*.sqlite*)", "Read(**/*.db)"
+    ]
+  }
+}
+

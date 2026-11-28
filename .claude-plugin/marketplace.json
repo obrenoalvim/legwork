@@ -1,0 +1,15 @@
+{
+  "name": "legwork",
+  "owner": {
+    "name": "obrenoalvim",
+    "url": "https://github.com/obrenoalvim"
+  },
+  "description": "legwork: Claude Code hands mechanical coding tasks to a free model in a jailed worker.",
+  "plugins": [
+    {
+      "name": "legwork",
+      "source": "./",
+      "description": "Hands mechanical coding tasks to a free model in a jailed worker so they stay off your Claude usage limit."
+    }
+  ]
+}
