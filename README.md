@@ -16,6 +16,8 @@ A Claude Code skill that hands mechanical coding tasks to a free model in a jail
 
 [What it does](#what-it-does) · [Almost nothing to set up](#almost-nothing-to-set-up) · [Quick start](#quick-start) · [How it works](#how-it-works) · [The jail](#the-jail) · [Profiles](#profiles) · [FAQ](#faq)
 
+<img src=".github/social-preview.png" alt="legwork: Claude keeps the thinking. A free model types." width="860">
+
 </div>
 
 ---

@@ -16,6 +16,8 @@ Skill do Claude Code que manda tarefa braçal de código para um modelo grátis,
 
 [O que faz](#o-que-faz) · [Quase nada para configurar](#quase-nada-para-configurar) · [Começo rápido](#começo-rápido) · [Como funciona](#como-funciona) · [A jaula](#a-jaula) · [Perfis](#perfis) · [Perguntas](#perguntas)
 
+<img src=".github/social-preview.png" alt="legwork: Claude keeps the thinking. A free model types." width="860">
+
 </div>
 
 ---

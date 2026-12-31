@@ -16,6 +16,8 @@ Una skill de Claude Code que encarga las tareas mecánicas de programación a un
 
 [Qué hace](#qué-hace) · [Casi nada que configurar](#casi-nada-que-configurar) · [Inicio rápido](#inicio-rápido) · [Cómo funciona](#cómo-funciona) · [La jaula](#la-jaula) · [Perfiles](#perfiles) · [Preguntas frecuentes](#preguntas-frecuentes)
 
+<img src=".github/social-preview.png" alt="legwork: Claude keeps the thinking. A free model types." width="860">
+
 </div>
 
 ---
